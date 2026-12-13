@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>Gestão AAmaR | Cadastros</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Gestão AAmaR">
+      <span class="brand-mark">✦</span>
+      <span><strong>GESTÃO AAMAR</strong><small>Sistema de Gestão de Cadastros</small></span>
+    </a>
+    <button id="settingsBtn" class="icon-btn" title="Área administrativa" aria-label="Área administrativa">⚙</button>
+  </header>
+
+  <nav class="tabs" aria-label="Navegação principal">
+    <button class="tab active" data-tab="dashboard">▦ Dashboard</button>
+    <button class="tab" data-tab="cadastro">▤ Cadastro</button>
+  </nav>
+
+  <main>
+    <section id="dashboard" class="view active">
+      <div class="section-heading">
+        <div><h1>Dashboard</h1><p>Resumo geral dos cadastros</p></div>
+        <span id="lastUpdate" class="muted small">Aguardando dados</span>
+      </div>
+      <div class="dashboard-grid">
+        <article class="stat-card aventureiros">
+          <div class="card-heading"><span class="dot"></span><h2>AVENTUREIROS</h2></div>
+          <div class="total" id="av-total">0</div>
+          <div class="total-label">Total</div>
+          <div class="stat-lines">
+            <p>Total: <strong id="av-total-line">0</strong></p>
+            <p>Pendente: <strong id="av-pendente">0</strong></p>
+            <p>Concluído: <strong id="av-concluido">0</strong></p>
+            <p>Recusado: <strong id="av-recusado">0</strong></p>
+          </div>
+        </article>
+        <article class="stat-card desbravadores">
+          <div class="card-heading"><span class="dot"></span><h2>DESBRAVADORES</h2></div>
+          <div class="total" id="db-total">0</div>
+          <div class="total-label">Total</div>
+          <div class="stat-lines">
+            <p>Total: <strong id="db-total-line">0</strong></p>
+            <p>Pendente: <strong id="db-pendente">0</strong></p>
+            <p>Concluído: <strong id="db-concluido">0</strong></p>
+            <p>Recusado: <strong id="db-recusado">0</strong></p>
+          </div>
+        </article>
+        <article class="stat-card jovens">
+          <div class="card-heading"><span class="dot"></span><h2>JOVENS</h2></div>
+          <div class="total" id="jo-total">0</div>
+          <div class="total-label">Total</div>
+          <div class="stat-lines">
+            <p>Total: <strong id="jo-total-line">0</strong></p>
+            <p>Pendente: <strong id="jo-pendente">0</strong></p>
+            <p>Concluído: <strong id="jo-concluido">0</strong></p>
+            <p>Recusado: <strong id="jo-recusado">0</strong></p>
+          </div>
+        </article>
+      </div>
+      <p id="dashboardMessage" class="notice">Configure o Supabase e importe a primeira planilha para carregar os indicadores.</p>
+    </section>
+
+    <section id="cadastro" class="view">
+      <div class="section-heading">
+        <div><h1>Cadastro</h1><p>Relação de Clubes e Sociedades</p></div>
+        <span id="clubCount" class="count-pill">0 registros</span>
+      </div>
+      <div class="filters">
+        <label class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="Pesquisar clube ou região..."></label>
+        <select id="regionFilter" aria-label="Filtrar por região"><option value="">Todas as regiões</option></select>
+        <select id="systemFilter" aria-label="Filtrar por STATUS">
+          <option value="">Todos os status</option><option value="CONCLUÍDO">Concluído</option><option value="PENDENTE">Pendente</option><option value="RECUSADO">Recusado</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Clube/Sociedade</th><th>Região</th><th>STATUS</th><th>Motivo</th></tr></thead>
+          <tbody id="clubTableBody"><tr><td colspan="4" class="empty">Nenhum registro carregado.</td></tr></tbody>
+        </table>
+      </div>
+      <p id="cadastroMessage" class="muted small"></p>
+    </section>
+  </main>
+
+  <footer>ASSOCIAÇÃO AMAZONAS E RORAIMA <span>•</span> Sistema de Gestão de Cadastros</footer>
+
+  <dialog id="adminDialog" class="modal">
+    <div class="modal-header">
+      <div><span class="eyebrow">ÁREA RESTRITA</span><h2 id="modalTitle">Acesso administrativo</h2></div>
+      <button id="closeDialog" class="close-btn" aria-label="Fechar">×</button>
+    </div>
+    <div id="loginPanel">
+      <p class="muted">Entre com o usuário e a senha cadastrados no Supabase Auth.</p>
+      <form id="loginForm" class="form-stack">
+        <label>E-mail<input id="emailInput" type="email" autocomplete="username" required placeholder="administrador@exemplo.com"></label>
+        <label>Senha<input id="passwordInput" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
+        <button class="primary-btn" type="submit">Entrar</button>
+      </form>
+    </div>
+    <div id="importPanel" hidden>
+      <div class="signed-in"><span class="status-dot"></span><span id="signedInEmail"></span><button id="logoutBtn" class="text-btn">Sair</button></div>
+      <p class="muted">Selecione a planilha Excel que contém a aba <strong>Dashboard_dados</strong>. Cada importação substituirá os dados atuais e as alterações manuais anteriores.</p>
+      <label class="file-picker">📄 Selecionar planilha Excel<input id="excelInput" type="file" accept=".xlsx,.xls"></label>
+      <div id="fileInfo" class="file-info">Nenhum arquivo selecionado.</div>
+      <div id="preview" class="preview" hidden></div>
+      <button id="importBtn" class="primary-btn" disabled>Importar e atualizar sistema</button>
+      <p id="importStatus" class="notice" role="status"></p>
+    </div>
+    <p id="authError" class="error" role="alert"></p>
+  </dialog>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
