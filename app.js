@@ -115,29 +115,169 @@
     const row=clubs.find(c=>c.id===id);if(row)row.motivo=motivo;
     control.disabled=false;
   }
-  async function handleExcel(e){
-    const file=e.target.files?.[0];pendingWorkbook=null;$("importBtn").disabled=true;$("preview").hidden=true;if(!file)return;
-    try{
-      const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
-      const sheetName=wb.SheetNames.find(n=>normalize(n)==="dashboarddados");
-      if(!sheetName)throw new Error('Não encontrei a aba "Dashboard_dados".');
-      const rows=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{defval:""});
-      const parsed=rows.map(r=>({
-        nome:String(field(r,["CLUBE/SOCIEDADE","Clube/Sociedade","Clube","Nome"])).trim(),
-        regiao:String(field(r,["REGIÃO","REGIAO","Região"])).trim(),
-        ministerio:cleanCategory(field(r,["MINISTÉRIO","MINISTERIO","Ministério"])),
-        status:cleanStatus(field(r,["STATUS","Status"])),
-        distrito:String(field(r,["DISTRITO","Distrito"])).trim(),
-        cargo:String(field(r,["CARGO","Cargo"])).trim(),
-        motivo:String(field(r,["MOTIVO","Motivo"])).trim()
-      })).filter(r=>r.nome&&r.regiao&&r.ministerio);
-      if(!parsed.length)throw new Error("Não encontrei linhas válidas. Confira as colunas CLUBE/SOCIEDADE, REGIÃO e MINISTÉRIO.");
-      pendingWorkbook={clubs:parsed,fileName:file.name};
-      $("fileInfo").textContent=`${file.name} — ${parsed.length} clubes/sociedades encontrados.`;
-      $("preview").hidden=false;$("preview").innerHTML=`<strong>Prévia da importação</strong><p>Clubes/Sociedades: ${parsed.length}</p><p>Ministérios: ${[...new Set(parsed.map(x=>x.ministerio))].join(", ")}</p><p>Status: ${parsed.filter(x=>x.status==="CONCLUÍDO").length} concluídos, ${parsed.filter(x=>x.status==="PENDENTE").length} pendentes e ${parsed.filter(x=>x.status==="RECUSADO").length} recusados.</p><p>A nova importação substituirá todos os dados e alterações manuais anteriores.</p>`;
-      $("importBtn").disabled=false;$("importStatus").textContent="Confira a prévia e clique em Importar e atualizar sistema.";
-    }catch(err){$("fileInfo").textContent=file.name;$("importStatus").textContent=err.message;}
+  
+async function handleExcel(e) {
+  const file = e.target.files?.[0];
+  pendingWorkbook = null;
+  $("importBtn").disabled = true;
+  $("preview").hidden = true;
+  if (!file) return;
+
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+
+    // Localiza as duas abas necessárias
+    const dashboardName = wb.SheetNames.find(
+      n => normalize(n) === "dashboarddados"
+    );
+
+    const cadastroName = wb.SheetNames.find(
+      n => normalize(n) === "cadastro"
+    );
+
+    if (!dashboardName) {
+      throw new Error('Não encontrei a aba "Dashboard_dados".');
+    }
+
+    if (!cadastroName) {
+      throw new Error('Não encontrei a aba "Cadastro".');
+    }
+
+    const dashboardRows = XLSX.utils.sheet_to_json(
+      wb.Sheets[dashboardName],
+      { defval: "" }
+    );
+
+    const cadastroRows = XLSX.utils.sheet_to_json(
+      wb.Sheets[cadastroName],
+      { defval: "" }
+    );
+
+    // Normaliza o nome para relacionar os registros
+    const clubKey = value =>
+      normalize(value).replace(/[^a-z0-9]/g, "");
+
+    // Armazena TODOS os motivos por clube
+    const motivosPorClube = new Map();
+    const recusadosPorClube = new Set();
+
+    function adicionarMotivo(clube, motivo, status) {
+      const key = clubKey(clube);
+      const texto = String(motivo || "").trim();
+
+      if (!key) return;
+
+      if (cleanStatus(status) === "RECUSADO" || texto) {
+        recusadosPorClube.add(key);
+      }
+
+      if (!texto) return;
+
+      if (!motivosPorClube.has(key)) {
+        motivosPorClube.set(key, []);
+      }
+
+      const lista = motivosPorClube.get(key);
+
+      if (!lista.some(x => normalize(x) === normalize(texto))) {
+        lista.push(texto);
+      }
+    }
+
+    // Lê motivos que eventualmente já estejam no Dashboard_dados
+    dashboardRows.forEach(r => {
+      adicionarMotivo(
+        field(r, ["CLUBE/SOCIEDADE", "Clube/Sociedade", "Clube"]),
+        field(r, ["MOTIVO"]),
+        field(r, ["STATUS"])
+      );
+    });
+
+    // Lê TODOS os motivos da aba Cadastro
+    cadastroRows.forEach(r => {
+      adicionarMotivo(
+        field(r, ["CLUBE/SOCIEDADE", "Clube/Sociedade", "Clube"]),
+        field(r, ["MOTIVO"]),
+        field(r, ["STATUS"])
+      );
+    });
+
+    // Monta a relação principal de clubes
+    const parsed = dashboardRows.map(r => {
+      const nome = String(
+        field(r, ["CLUBE/SOCIEDADE", "Clube/Sociedade", "Clube", "Nome"])
+      ).trim();
+
+      const key = clubKey(nome);
+      const motivos = motivosPorClube.get(key) || [];
+
+      let status = cleanStatus(field(r, ["STATUS"]));
+
+      // Se houver registro recusado vinculado ao clube,
+      // o status do clube será RECUSADO.
+      if (recusadosPorClube.has(key)) {
+        status = "RECUSADO";
+      }
+
+      return {
+        nome,
+        regiao: String(field(r, ["REGIÃO", "REGIAO"])).trim(),
+        ministerio: cleanCategory(
+          field(r, ["MINISTÉRIO", "MINISTERIO"])
+        ),
+        status,
+        distrito: String(field(r, ["DISTRITO"])).trim(),
+        cargo: String(field(r, ["CARGO"])).trim(),
+        motivo: motivos.join(" | ")
+      };
+    }).filter(r => r.nome && r.regiao && r.ministerio);
+
+    if (!parsed.length) {
+      throw new Error("Não encontrei clubes válidos na aba Dashboard_dados.");
+    }
+
+    const totalMotivos = parsed.filter(r => r.motivo).length;
+    const totalRecusados = parsed.filter(
+      r => r.status === "RECUSADO"
+    ).length;
+
+    pendingWorkbook = {
+      clubs: parsed,
+      fileName: file.name
+    };
+
+    $("fileInfo").textContent =
+      `${file.name} — ${parsed.length} clubes encontrados.`;
+
+    $("preview").hidden = false;
+    $("preview").innerHTML = `
+      <strong>Prévia da importação</strong>
+      <p>Clubes/Sociedades: ${parsed.length}</p>
+      <p>Ministérios: ${
+        [...new Set(parsed.map(x => x.ministerio))].join(", ")
+      }</p>
+      <p>Concluídos: ${
+        parsed.filter(x => x.status === "CONCLUÍDO").length
+      }</p>
+      <p>Pendentes: ${
+        parsed.filter(x => x.status === "PENDENTE").length
+      }</p>
+      <p>Recusados: ${totalRecusados}</p>
+      <p>Clubes com motivo registrado: ${totalMotivos}</p>
+      <p>Todos os motivos da aba Cadastro serão importados.</p>
+      <p>A nova importação substituirá os dados anteriores.</p>
+    `;
+
+    $("importBtn").disabled = false;
+    $("importStatus").textContent =
+      "Confira a prévia e clique em Importar e atualizar sistema.";
+
+  } catch (err) {
+    $("fileInfo").textContent = file.name;
+    $("importStatus").textContent = err.message;
   }
+}
+
   async function publishWorkbook(){
     if(!supabase||!isAdmin||!pendingWorkbook)return;
     $("importBtn").disabled=true;$("importStatus").textContent="Atualizando dados...";
