@@ -153,6 +153,14 @@ async function handleExcel(e) {
       { defval: "" }
     );
 
+    console.log("MINISTÉRIOS NA DASHBOARD:", 
+    dashboardRows.map(r => field(r, ["MINISTÉRIO", "MINISTERIO"]))
+   );
+
+   console.log("MINISTÉRIOS NA ABA CADASTRO:", 
+   cadastroRows.map(r => field(r, ["MINISTÉRIO", "MINISTERIO"]))
+   );
+
     // Normaliza o nome para relacionar os registros
     const clubKey = value =>
       normalize(value).replace(/[^a-z0-9]/g, "");
