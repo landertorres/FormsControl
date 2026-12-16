@@ -37,7 +37,7 @@
     const s=normalize(v);
     if(s.includes("aventureiro"))return "AVENTUREIROS";
     if(s.includes("desbravador"))return "DESBRAVADORES";
-    if(s.includes("jovem"))return "JOVENS";
+    if(s.includes("jov"))return "JOVENS";
     return "";
   }
   function showError(m){$("authError").textContent=m||"";}
